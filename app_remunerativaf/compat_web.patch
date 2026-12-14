@@ -1,0 +1,222 @@
+diff --git a/lib/screens/home/home_screen.dart b/lib/screens/home/home_screen.dart
+index 81bfbba..a5f2712 100644
+--- a/lib/screens/home/home_screen.dart
++++ b/lib/screens/home/home_screen.dart
+@@ -70,32 +70,28 @@ class _HomeScreenState extends State<HomeScreen>
+   }
+ 
+   Future<void> _cargarDatos() async {
+-    final indicadores = await ApiService.getIndicadores();
++    // Todo en paralelo: antes los 3 endpoints extra esperaban a que
++    // terminara getIndicadores, sumando sus tiempos uno tras otro.
++    final indicadoresF = ApiService.getIndicadores();
++    final extrasF = kIsWeb
++        ? Future.wait([
++            ApiService.getAnalisisRangos(),
++            ApiService.getDetalleEscala(),
++            ApiService.getAnalisisSalarial(),
++          ]).then<List<Map<String, dynamic>>?>((r) => r).catchError((_) => null)
++        : Future<List<Map<String, dynamic>>?>.value(null);
++
++    final indicadores = await indicadoresF;
++    final extras = await extrasF;
+     final prefs = await SharedPreferences.getInstance();
+ 
+-    // Estos indicadores adicionales solo se usan en el dashboard web;
+-    // se cargan con tolerancia a fallos para no romper el resto del
+-    // dashboard si el usuario aún no tiene contratos/valuaciones cargadas.
+-    Map<String, dynamic>? rangos;
+-    Map<String, dynamic>? detalleEscala;
+-    List<Map<String, dynamic>> masaSalarial = [];
+-    if (kIsWeb) {
+-      try {
+-        final resultados = await Future.wait([
+-          ApiService.getAnalisisRangos(),
+-          ApiService.getDetalleEscala(),
+-          ApiService.getAnalisisSalarial(),
+-        ]);
+-        rangos = resultados[0];
+-        detalleEscala = resultados[1];
+-        masaSalarial = List<Map<String, dynamic>>.from(
+-          resultados[2]['masa_salarial'] ?? [],
+-        );
+-      } catch (_) {
+-        // Si alguno de estos endpoints falla, el dashboard sigue mostrando
+-        // los indicadores esenciales.
+-      }
+-    }
++    // Estos indicadores adicionales solo se usan en el dashboard web y
++    // fallan en silencio para no romper el resto del dashboard.
++    final Map<String, dynamic>? rangos = extras?[0];
++    final Map<String, dynamic>? detalleEscala = extras?[1];
++    final List<Map<String, dynamic>> masaSalarial = extras == null
++        ? []
++        : List<Map<String, dynamic>>.from(extras[2]['masa_salarial'] ?? []);
+ 
+     setState(() {
+       totalUsuarios = indicadores['total_usuarios'] ?? 0;
+@@ -127,10 +123,12 @@ class _HomeScreenState extends State<HomeScreen>
+     final result = await FilePicker.platform.pickFiles(
+       type: FileType.custom,
+       allowedExtensions: ['xlsx', 'xls'],
++      withData: true, // necesario en web: ahí no existe .path, solo .bytes
+     );
+     if (result == null || result.files.isEmpty) return;
+-    final filePath = result.files.single.path;
+-    if (filePath == null) return;
++    final archivo = result.files.single;
++    final bytes = archivo.bytes;
++    if (bytes == null) return;
+ 
+     setState(() {
+       _subiendoExcel = true;
+@@ -139,7 +137,8 @@ class _HomeScreenState extends State<HomeScreen>
+     });
+ 
+     final response = await ApiService.importarExcel(
+-      filePath,
++      bytes,
++      archivo.name,
+       onProgreso: (mensaje, progreso) {
+         setState(() {
+           _progresoMensaje = mensaje;
+diff --git a/lib/screens/perfil/perfil_screen.dart b/lib/screens/perfil/perfil_screen.dart
+index 55a5a57..c76bbee 100644
+--- a/lib/screens/perfil/perfil_screen.dart
++++ b/lib/screens/perfil/perfil_screen.dart
+@@ -2,8 +2,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
+ import 'package:flutter/material.dart';
+ import 'package:image_picker/image_picker.dart';
+ import 'package:shared_preferences/shared_preferences.dart';
+-import 'dart:io';
+ import 'dart:convert';
++import 'dart:typed_data';
+ import '../../services/api_service.dart';
+ import '../../widgets/web_shell.dart';
+ 
+@@ -22,7 +22,7 @@ class _PerfilScreenState extends State<PerfilScreen>
+   bool _editando = false;
+   bool _guardando = false;
+   bool _subiendoFoto = false;
+-  File? _fotoLocal;
++  Uint8List? _fotoBytes;
+ 
+   final _emailController = TextEditingController();
+   final _telefonoController = TextEditingController();
+@@ -163,17 +163,17 @@ class _PerfilScreenState extends State<PerfilScreen>
+ 
+     setState(() => _subiendoFoto = true);
+ 
+-    final bytes = await File(picked.path).readAsBytes();
++    final bytes = await picked.readAsBytes(); // funciona en web y móvil
+     final base64Str = base64Encode(bytes);
+     final prefs = await SharedPreferences.getInstance();
+     final dni = _perfil?['dni'] ?? '';
+     await prefs.setString('foto_perfil_$dni', base64Str);
+ 
+-    await ApiService.updateFoto(picked.path);
++    await ApiService.updateFoto(bytes, picked.name);
+ 
+     setState(() {
+       _subiendoFoto = false;
+-      _fotoLocal = File(picked.path);
++      _fotoBytes = bytes;
+       _perfil?['foto_local'] = base64Str;
+     });
+ 
+@@ -237,10 +237,10 @@ class _PerfilScreenState extends State<PerfilScreen>
+           child: CircularProgressIndicator(color: Colors.white),
+         ),
+       );
+-    } else if (_fotoLocal != null) {
++    } else if (_fotoBytes != null) {
+       avatarContent = ClipOval(
+-        child: Image.file(
+-          _fotoLocal!,
++        child: Image.memory(
++          _fotoBytes!,
+           width: 110,
+           height: 110,
+           fit: BoxFit.cover,
+diff --git a/lib/services/api_service.dart b/lib/services/api_service.dart
+index 936b73a..28de0a6 100644
+--- a/lib/services/api_service.dart
++++ b/lib/services/api_service.dart
+@@ -1,4 +1,5 @@
+ import 'dart:convert';
++import 'dart:typed_data';
+ import 'package:http/http.dart' as http;
+ import '../config/api_config.dart';
+ import 'auth_service.dart';
+@@ -89,7 +90,10 @@ class ApiService {
+     return jsonDecode(response.body);
+   }
+ 
+-  static Future<Map<String, dynamic>> updateFoto(String filePath) async {
++  static Future<Map<String, dynamic>> updateFoto(
++    Uint8List bytes,
++    String filename,
++  ) async {
+     final token = await AuthService.getToken();
+     final request = http.MultipartRequest(
+       'POST',
+@@ -97,7 +101,9 @@ class ApiService {
+     );
+     request.headers['Authorization'] = 'Bearer $token';
+     request.headers['Accept'] = 'application/json';
+-    request.files.add(await http.MultipartFile.fromPath('foto', filePath));
++    request.files.add(
++      http.MultipartFile.fromBytes('foto', bytes, filename: filename),
++    );
+     final response = await request.send();
+     final body = await response.stream.bytesToString();
+     return jsonDecode(body);
+@@ -130,7 +136,8 @@ class ApiService {
+   }
+ 
+   static Future<Map<String, dynamic>> importarExcel(
+-    String filePath, {
++    Uint8List bytes,
++    String filename, {
+     void Function(String mensaje, double progreso)? onProgreso,
+   }) async {
+     final token = await AuthService.getToken();
+@@ -145,7 +152,7 @@ class ApiService {
+       request1.headers['Authorization'] = 'Bearer $token';
+       request1.headers['Accept'] = 'application/json';
+       request1.files.add(
+-        await http.MultipartFile.fromPath('archivo', filePath),
++        http.MultipartFile.fromBytes('archivo', bytes, filename: filename),
+       );
+       final res1 = await request1.send();
+       final body1 = jsonDecode(await res1.stream.bytesToString());
+diff --git a/lib/widgets/web_shell.dart b/lib/widgets/web_shell.dart
+index 5ee0a4e..7746dd7 100644
+--- a/lib/widgets/web_shell.dart
++++ b/lib/widgets/web_shell.dart
+@@ -181,7 +181,15 @@ class _WebShellState extends State<WebShell> {
+       duration: const Duration(milliseconds: 200),
+       width: width,
+       color: _sidebarBg,
+-      child: Column(
++      // El contenido se maqueta siempre a 260 px y se recorta mientras el
++      // contenedor anima su ancho: así el Row nunca recibe menos espacio
++      // del que necesita (era el overflow de 2 px / 80 px).
++      child: ClipRect(
++        child: OverflowBox(
++          alignment: Alignment.centerLeft,
++          minWidth: 260,
++          maxWidth: 260,
++          child: Column(
+         crossAxisAlignment: CrossAxisAlignment.stretch,
+         children: [
+           Padding(
+@@ -222,6 +230,8 @@ class _WebShellState extends State<WebShell> {
+           ),
+           const SizedBox(height: 12),
+         ],
++          ),
++        ),
+       ),
+     );
+   }
