@@ -8,6 +8,7 @@ use App\Models\ClasificacionPuesto;
 use App\Models\ValuacionPuesto;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use App\Mail\PasswordResetedMail;
 
@@ -86,17 +87,28 @@ class UsuariosController extends Controller
             'password' => Hash::make($usuario->dni),
         ]);
 
-        // Notificar por email si tiene correo registrado
+        // Notificar por email si tiene correo registrado. Si el envío falla
+        // (p. ej. credenciales SMTP inválidas) la contraseña ya quedó
+        // reseteada: se registra el error y se informa sin exponer detalles.
+        $notificado = false;
         if ($usuario->email) {
-            Mail::to($usuario->email)->send(
-                new PasswordResetedMail($usuario->nombres, $usuario->dni)
-            );
+            try {
+                Mail::to($usuario->email)->send(
+                    new PasswordResetedMail($usuario->nombres, $usuario->dni)
+                );
+                $notificado = true;
+            } catch (\Throwable $e) {
+                Log::error('No se pudo enviar el correo de reseteo de contraseña', [
+                    'user_id' => $usuario->id,
+                    'error'   => $e->getMessage(),
+                ]);
+            }
         }
 
         return response()->json([
             'message'        => 'Contraseña reseteada correctamente.',
             'tiene_email'    => !is_null($usuario->email),
-            'notificado'     => !is_null($usuario->email),
+            'notificado'     => $notificado,
         ]);
     }
 

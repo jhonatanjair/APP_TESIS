@@ -208,6 +208,8 @@ class _UsuarioDetalleScreenState extends State<UsuarioDetalleScreen> {
                     ok
                         ? (notificado
                               ? 'Contraseña reseteada. Se notificó al usuario.'
+                              : data['tiene_email'] == true
+                              ? 'Contraseña reseteada al DNI, pero no se pudo enviar el correo de aviso.'
                               : 'Contraseña reseteada. Sin email registrado.')
                         : (data['message'] ?? 'Error al resetear.'),
                     style: const TextStyle(color: Colors.white),

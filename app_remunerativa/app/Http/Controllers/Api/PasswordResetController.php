@@ -8,6 +8,7 @@ use App\Models\PasswordResetOtp;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 class PasswordResetController extends Controller
@@ -38,7 +39,20 @@ class PasswordResetController extends Controller
             'used'       => false,
         ]);
 
-        Mail::to($user->email)->send(new OtpMail($otp, $user->nombres));
+        try {
+            Mail::to($user->email)->send(new OtpMail($otp, $user->nombres));
+        } catch (\Throwable $e) {
+            // Sin correo enviado el código no sirve: se elimina y se avisa
+            // con un mensaje claro, sin exponer el error del servidor SMTP.
+            PasswordResetOtp::where('user_id', $user->id)->delete();
+            Log::error('No se pudo enviar el código OTP', [
+                'user_id' => $user->id,
+                'error'   => $e->getMessage(),
+            ]);
+            return response()->json([
+                'message' => 'No pudimos enviar el código a tu correo. Inténtalo más tarde o contacta a RR.HH.'
+            ], 503);
+        }
 
         return response()->json([
             'message' => 'Código enviado a tu correo.'
