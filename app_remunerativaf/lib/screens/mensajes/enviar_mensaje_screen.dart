@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
+import '../../widgets/web_components.dart';
+import '../../widgets/web_shell.dart';
 
 class EnviarMensajeScreen extends StatefulWidget {
   final String nombres;
@@ -81,6 +84,7 @@ class _EnviarMensajeScreenState extends State<EnviarMensajeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return _buildWebLayout();
     return Scaffold(
       backgroundColor: _bg,
       body: Column(
@@ -313,6 +317,288 @@ class _EnviarMensajeScreenState extends State<EnviarMensajeScreen> {
       ),
     );
   }
+
+  // ─────────────────────────── Layout web ───────────────────────────
+
+  Widget _buildWebLayout() {
+    return WebShell(
+      nombres: widget.nombres,
+      activeRoute: 'enviar_mensaje',
+      title: 'Enviar Mensaje',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const WebPageHeader(
+            title: 'Enviar Mensaje',
+            subtitle: 'Envía un recordatorio o aviso a trabajadores, '
+                'directorio o a todos.',
+          ),
+          const SizedBox(height: 20),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 3, child: _buildFormularioWeb()),
+              const SizedBox(width: 20),
+              Expanded(
+                flex: 2,
+                child: Column(
+                  children: [
+                    _buildDestinatariosWeb(),
+                    const SizedBox(height: 20),
+                    _buildVistaPreviaWeb(),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFormularioWeb() {
+    return WebCard(
+      title: 'Nuevo mensaje',
+      icon: Icons.edit_note_rounded,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildLabel('Asunto'),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _tituloController,
+            maxLength: 100,
+            style: const TextStyle(fontSize: 14),
+            decoration: webInputDecoration(
+              hint: 'Ej: Recordatorio de actualización de datos',
+              icon: Icons.title_rounded,
+            ),
+          ),
+          const SizedBox(height: 8),
+          _buildLabel('Mensaje'),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _contenidoController,
+            minLines: 10,
+            maxLines: 16,
+            style: const TextStyle(fontSize: 14, height: 1.5),
+            decoration: webInputDecoration(
+              hint: 'Escribe aquí el contenido del mensaje o recordatorio...',
+            ).copyWith(contentPadding: const EdgeInsets.all(16)),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: _enviando
+                    ? null
+                    : () {
+                        _tituloController.clear();
+                        _contenidoController.clear();
+                      },
+                child: const Text(
+                  'Limpiar',
+                  style: TextStyle(color: Colors.black54),
+                ),
+              ),
+              const SizedBox(width: 12),
+              SizedBox(
+                height: 46,
+                child: ElevatedButton.icon(
+                  onPressed: _enviando ? null : _enviar,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _green,
+                    disabledBackgroundColor: _green.withOpacity(0.5),
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: _enviando
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.send_rounded,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                  label: Text(
+                    _enviando ? 'Enviando...' : 'Enviar mensaje',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDestinatariosWeb() {
+    const opciones = [
+      ('TRAB', 'Trabajadores', Icons.people_rounded,
+          'Todos los trabajadores'),
+      ('DIR', 'Directorio', Icons.business_center_rounded,
+          'Todos los miembros de Directorio'),
+      ('todos', 'Todos', Icons.groups_rounded,
+          'Trabajadores y Directorio'),
+    ];
+    return WebCard(
+      title: 'Destinatarios',
+      icon: Icons.group_add_rounded,
+      child: Column(
+        children: [
+          for (final (valor, label, icono, detalle) in opciones)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Material(
+                color: _rolDestino == valor
+                    ? _purple.withOpacity(0.08)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => setState(() => _rolDestino = valor),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: _rolDestino == valor
+                            ? _purple
+                            : Colors.grey.shade200,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(icono, color: _purple, size: 20),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                label,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                  color: kWebText,
+                                ),
+                              ),
+                              Text(
+                                detalle,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.black45,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          _rolDestino == valor
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.radio_button_off_rounded,
+                          color: _rolDestino == valor
+                              ? _purple
+                              : Colors.grey.shade400,
+                          size: 20,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVistaPreviaWeb() {
+    return WebCard(
+      title: 'Vista previa',
+      icon: Icons.visibility_outlined,
+      child: AnimatedBuilder(
+        animation: Listenable.merge([_tituloController, _contenidoController]),
+        builder: (context, _) {
+          final titulo = _tituloController.text.trim();
+          final contenido = _contenidoController.text.trim();
+          return Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: _bg,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: _purple.withOpacity(0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.campaign_rounded,
+                    color: _purple,
+                    size: 18,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        titulo.isEmpty ? 'Asunto del mensaje' : titulo,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                          color: titulo.isEmpty ? Colors.black38 : kWebText,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        contenido.isEmpty
+                            ? 'El contenido aparecerá aquí.'
+                            : contenido,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.4,
+                          color: contenido.isEmpty
+                              ? Colors.black38
+                              : Colors.black87,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ────────────────────────── Layout móvil ──────────────────────────
 
   Widget _buildLabel(String texto) {
     return Row(

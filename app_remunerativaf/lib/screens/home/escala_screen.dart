@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
+import '../../widgets/web_components.dart';
+import '../../widgets/web_shell.dart';
 
 class EscalaScreen extends StatefulWidget {
   final String nombres;
@@ -88,6 +91,7 @@ class _EscalaScreenState extends State<EscalaScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return _buildWebLayout();
     final agrupado = _agrupar();
 
     return Scaffold(
@@ -131,6 +135,321 @@ class _EscalaScreenState extends State<EscalaScreen> {
       ),
     );
   }
+
+  // ─────────────────────────── Layout web ───────────────────────────
+
+  Widget _buildWebLayout() {
+    final agrupado = _agrupar();
+    return WebShell(
+      nombres: widget.nombres,
+      activeRoute: 'escala',
+      title: 'Visualización de Escalas',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          WebPageHeader(
+            title: 'Visualización de Escalas',
+            subtitle: 'Detalle de la escala remunerativa por sección, '
+                'categoría y puesto.',
+            actions: [
+              SizedBox(
+                width: 230,
+                child: _buildDropdownStyled(
+                  icon: Icons.calendar_today_rounded,
+                  value: _anioSeleccionado,
+                  items: _anios
+                      .map(
+                        (a) => DropdownMenuItem(
+                          value: a.toString(),
+                          child: Text(
+                            'Escala Salarial $a',
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (val) {
+                    if (val != null) {
+                      setState(() => _anioSeleccionado = val);
+                      _cargarEscala();
+                    }
+                  },
+                ),
+              ),
+              _buildSeccionToggleWeb(),
+            ],
+          ),
+          const SizedBox(height: 20),
+          if (_loading)
+            const WebStateMessage.loading()
+          else if (agrupado.isEmpty)
+            const WebStateMessage(
+              icon: Icons.table_chart_outlined,
+              message: 'No hay datos de escala',
+              detail: 'Prueba con otro año o sección',
+            )
+          else
+            for (final seccion in agrupado.keys) ...[
+              _buildTablaWeb(seccion, agrupado[seccion]!),
+              const SizedBox(height: 20),
+            ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSeccionToggleWeb() {
+    const secciones = ['ACADÉMICOS', 'ADMINISTRATIVOS'];
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final s in secciones)
+            Material(
+              color: _seccionSeleccionada == s
+                  ? kWebPurple
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(9),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(9),
+                onTap: () {
+                  if (_seccionSeleccionada == s) return;
+                  setState(() => _seccionSeleccionada = s);
+                  _cargarEscala();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        s == 'ACADÉMICOS'
+                            ? Icons.school_rounded
+                            : Icons.business_center_rounded,
+                        size: 16,
+                        color: _seccionSeleccionada == s
+                            ? Colors.white
+                            : kWebPurple,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        s == 'ACADÉMICOS' ? 'Académicos' : 'Administrativos',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: _seccionSeleccionada == s
+                              ? Colors.white
+                              : kWebPurple,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  static const _columnasWeb = [
+    ('Perfil', 3),
+    ('Niv.', 1),
+    ('Puesto', 5),
+    ('Modalidad', 2),
+    ('Valor', 2),
+    ('Junior', 2),
+    ('Senior', 2),
+    ('Master', 2),
+  ];
+
+  Widget _buildTablaWeb(
+    String seccion,
+    Map<String, List<dynamic>> categorias,
+  ) {
+    return WebCard(
+      padding: EdgeInsets.zero,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(colors: [kWebPurpleDark, kWebPurple]),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.payments_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'ESCALA DE REMUNERACIONES $seccion - USS · $_anioSeleccionado',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const WebTableHeader(columns: _columnasWeb),
+            for (final entry in categorias.entries) ...[
+              _buildCategoriaRowWeb(entry.key, entry.value.length),
+              for (var i = 0; i < entry.value.length; i++)
+                _buildFilaWeb(entry.value[i], i.isOdd),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoriaRowWeb(String categoria, int total) {
+    final color = _colorCategoria(categoria);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
+      color: color.withOpacity(0.08),
+      child: Row(
+        children: [
+          Icon(_iconCategoria(categoria), size: 15, color: color),
+          const SizedBox(width: 8),
+          Text(
+            categoria,
+            style: TextStyle(
+              fontSize: 12,
+              letterSpacing: 0.4,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '$total puesto${total == 1 ? '' : 's'}',
+            style: TextStyle(fontSize: 11, color: color.withOpacity(0.8)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilaWeb(dynamic item, bool odd) {
+    Widget cell(int flex, Widget child) => Expanded(
+      flex: flex,
+      child: Padding(
+        padding: const EdgeInsets.only(right: 10),
+        child: Align(alignment: Alignment.centerLeft, child: child),
+      ),
+    );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      decoration: BoxDecoration(
+        color: odd ? const Color(0xFFFBF9FD) : Colors.white,
+        border: Border(bottom: BorderSide(color: Colors.grey.shade100)),
+      ),
+      child: Row(
+        children: [
+          cell(
+            3,
+            Text(
+              item['perfil'] ?? '-',
+              style: const TextStyle(fontSize: 13, color: Color(0xFF555555)),
+            ),
+          ),
+          cell(
+            1,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: kWebPurple.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Text(
+                item['nivel'] ?? '-',
+                style: const TextStyle(
+                  color: kWebPurple,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ),
+          cell(
+            5,
+            Text(
+              item['puesto'] ?? '-',
+              style: const TextStyle(fontSize: 13, color: Color(0xFF333333)),
+            ),
+          ),
+          cell(
+            2,
+            Text(
+              item['modalidad'] ?? '-',
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+            ),
+          ),
+          cell(
+            2,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [kWebPurpleDark, kWebPurple],
+                ),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                item['valor']?.toString() ?? '-',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ),
+          cell(2, _montoWeb(item['junior'])),
+          cell(2, _montoWeb(item['senior'])),
+          cell(2, _montoWeb(item['master'])),
+        ],
+      ),
+    );
+  }
+
+  Widget _montoWeb(dynamic valor) {
+    if (valor == null) {
+      return const Text(
+        '—',
+        style: TextStyle(fontSize: 13, color: Colors.black26),
+      );
+    }
+    return Text(
+      'S/ $valor',
+      style: const TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.bold,
+        color: Color(0xFF4A9E1A),
+      ),
+    );
+  }
+
+  // ────────────────────────── Layout móvil ──────────────────────────
 
   Widget _buildHeader(BuildContext context) {
     return Container(

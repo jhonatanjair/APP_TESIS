@@ -1,5 +1,9 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
+import '../../widgets/web_components.dart';
+import '../../widgets/web_shell.dart';
+import 'enviar_mensaje_screen.dart';
 
 class MensajesEnviadosScreen extends StatefulWidget {
   final String nombres;
@@ -105,6 +109,7 @@ class _MensajesEnviadosScreenState extends State<MensajesEnviadosScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return _buildWebLayout();
     return Scaffold(
       backgroundColor: _bg,
       body: Column(
@@ -313,6 +318,226 @@ class _MensajesEnviadosScreenState extends State<MensajesEnviadosScreen> {
                     ),
                   ),
                 ),
+        ],
+      ),
+    );
+  }
+
+  // ─────────────────────────── Layout web ───────────────────────────
+
+  Widget _buildWebLayout() {
+    return WebShell(
+      nombres: widget.nombres,
+      activeRoute: 'mensajes_enviados',
+      title: 'Mensajes Enviados',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          WebPageHeader(
+            title: 'Mensajes Enviados',
+            subtitle: 'Historial de recordatorios y avisos enviados.',
+            actions: [
+              OutlinedButton.icon(
+                onPressed: _loading ? null : _cargar,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _purple,
+                  side: BorderSide(color: _purple.withOpacity(0.3)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 16,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Actualizar'),
+              ),
+              ElevatedButton.icon(
+                onPressed: () => Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        EnviarMensajeScreen(nombres: widget.nombres),
+                  ),
+                  (route) => route.isFirst,
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _purple,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 16,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: const Icon(
+                  Icons.add_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
+                label: const Text(
+                  'Nuevo mensaje',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          WebCard(
+            padding: EdgeInsets.zero,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Column(
+                children: [
+                  const WebTableHeader(
+                    columns: [
+                      ('Mensaje', 6),
+                      ('Destinatarios', 2),
+                      ('Fecha', 2),
+                      ('Lecturas', 2),
+                      ('', 1),
+                    ],
+                  ),
+                  if (_loading)
+                    const WebStateMessage.loading()
+                  else if (_mensajes.isEmpty)
+                    const WebStateMessage(
+                      icon: Icons.outbox_rounded,
+                      message: 'No has enviado mensajes',
+                      detail: 'Los mensajes que envíes aparecerán aquí.',
+                    )
+                  else
+                    for (var i = 0; i < _mensajes.length; i++)
+                      _buildFilaWeb(_mensajes[i], i.isOdd),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilaWeb(dynamic m, bool odd) {
+    final leidosCount = m['leidos_count'] as int? ?? 0;
+    final destino = m['rol_destino'] as String? ?? 'todos';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      decoration: BoxDecoration(
+        color: odd ? const Color(0xFFFBF9FD) : Colors.white,
+        border: Border(bottom: BorderSide(color: Colors.grey.shade100)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 6,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    m['titulo'] ?? '',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color: Color(0xFF2D1040),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    m['contenido'] ?? '',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: Colors.grey.shade600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: _purple.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(_iconDestino(destino), color: _purple, size: 14),
+                    const SizedBox(width: 5),
+                    Text(
+                      _labelDestino(destino),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: _purple,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Text(
+              _formatFecha(m['fecha'] ?? ''),
+              style: const TextStyle(fontSize: 13, color: Colors.black54),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.remove_red_eye_outlined,
+                  size: 15,
+                  color: _green,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  '$leidosCount ${leidosCount == 1 ? 'lectura' : 'lecturas'}',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: _green,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            flex: 1,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: IconButton(
+                tooltip: 'Eliminar',
+                onPressed: () => _confirmarEliminar(m['id']),
+                icon: Icon(
+                  Icons.delete_outline_rounded,
+                  color: Colors.red.shade300,
+                  size: 20,
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );

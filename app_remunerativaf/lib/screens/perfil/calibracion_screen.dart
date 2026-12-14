@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../widgets/web_components.dart';
+import '../../widgets/web_shell.dart';
 
 class CalibracionScreen extends StatelessWidget {
   final String nombres;
@@ -196,6 +199,7 @@ class CalibracionScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return _buildWebLayout();
     return Scaffold(
       backgroundColor: const Color(0xFFF4F0F8),
       body: Column(
@@ -223,6 +227,311 @@ class CalibracionScreen extends StatelessWidget {
       ),
     );
   }
+
+  // ─────────────────────────── Layout web ───────────────────────────
+
+  Widget _buildWebLayout() {
+    return WebShell(
+      nombres: nombres,
+      activeRoute: 'calibracion',
+      title: 'Calibración de Factores',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const WebPageHeader(
+            title: 'Calibración de Factores',
+            subtitle:
+                'Peso de cada factor y sub-factor, y puntaje asignado a cada grado.',
+          ),
+          const SizedBox(height: 20),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _buildKpiWeb(
+                  icon: Icons.percent_rounded,
+                  valor: '100%',
+                  label: 'Peso total asignado',
+                  color: kWebPurple,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildKpiWeb(
+                  icon: Icons.star_rounded,
+                  valor: '1000 pts',
+                  label: 'Puntos totales máximos',
+                  color: const Color(0xFF7DC242),
+                ),
+              ),
+              for (final f in _factores) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildKpiWeb(
+                    icon: _iconFactor(f['factor']),
+                    valor: f['porcentaje'],
+                    label: _shortName(f['factor']),
+                    color: _colorFactor(f['factor']),
+                    outlined: true,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 20),
+          _buildTablaWeb(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildKpiWeb({
+    required IconData icon,
+    required String valor,
+    required String label,
+    required Color color,
+    bool outlined = false,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: outlined ? Colors.white : color,
+        borderRadius: BorderRadius.circular(14),
+        border: outlined ? Border.all(color: color.withOpacity(0.35)) : null,
+        boxShadow: [
+          BoxShadow(
+            color: color.withOpacity(outlined ? 0.06 : 0.25),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: outlined
+                  ? color.withOpacity(0.12)
+                  : Colors.white.withOpacity(0.18),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 20, color: outlined ? color : Colors.white),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            valor,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: outlined ? color : Colors.white,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              color: outlined ? Colors.black54 : Colors.white70,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static const double _colNum = 72;
+
+  Widget _celdaHeaderWeb(String t, {double? width}) {
+    final text = Text(
+      t,
+      textAlign: width != null ? TextAlign.center : TextAlign.left,
+      style: const TextStyle(
+        fontWeight: FontWeight.bold,
+        fontSize: 11,
+        letterSpacing: 0.6,
+        color: kWebPurple,
+      ),
+    );
+    return width != null ? SizedBox(width: width, child: text) : text;
+  }
+
+  Widget _buildTablaWeb() {
+    return WebCard(
+      padding: EdgeInsets.zero,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              color: kWebPurple.withOpacity(0.06),
+              child: Row(
+                children: [
+                  Expanded(child: _celdaHeaderWeb('SUB-FACTOR')),
+                  _celdaHeaderWeb('PESO', width: _colNum),
+                  _celdaHeaderWeb('PUNTOS', width: _colNum),
+                  for (var g = 1; g <= 5; g++)
+                    _celdaHeaderWeb('GRADO $g', width: _colNum),
+                  _celdaHeaderWeb('VAR.', width: _colNum),
+                ],
+              ),
+            ),
+            for (final f in _factores) ...[
+              _buildFactorHeaderWeb(f),
+              for (var si = 0; si < (f['subfactores'] as List).length; si++)
+                _buildSubfactorRowWeb(
+                  f['subfactores'][si],
+                  _colorFactor(f['factor']),
+                  si.isOdd,
+                ),
+            ],
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [kWebPurpleDark, kWebPurple],
+                ),
+              ),
+              child: const Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'TOTAL',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: _colNum,
+                    child: Text(
+                      '100%',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: _colNum,
+                    child: Text(
+                      '1000',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: _colNum * 6),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFactorHeaderWeb(Map<String, dynamic> factor) {
+    final color = _colorFactor(factor['factor']);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      color: color.withOpacity(0.08),
+      child: Row(
+        children: [
+          Icon(_iconFactor(factor['factor']), size: 16, color: color),
+          const SizedBox(width: 8),
+          Text(
+            factor['factor'],
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 12,
+              letterSpacing: 0.4,
+              color: color,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.15),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              factor['porcentaje'],
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 11,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSubfactorRowWeb(
+    Map<String, dynamic> sf,
+    Color color,
+    bool odd,
+  ) {
+    Widget num(String t, {bool bold = false, Color? c}) => SizedBox(
+      width: _colNum,
+      child: Text(
+        t,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: bold ? FontWeight.bold : FontWeight.w500,
+          color: c ?? const Color(0xFF444444),
+        ),
+      ),
+    );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+      decoration: BoxDecoration(
+        color: odd ? const Color(0xFFFBF9FD) : Colors.white,
+        border: Border(bottom: BorderSide(color: Colors.grey.shade100)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 3,
+            height: 18,
+            margin: const EdgeInsets.only(right: 10),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.5),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              sf['nombre'],
+              style: const TextStyle(fontSize: 13, color: Color(0xFF333333)),
+            ),
+          ),
+          num(sf['pct'], bold: true, c: color),
+          num('${sf['pts']}'),
+          for (final g in sf['grados'] as List) num('$g', c: color),
+          num('${sf['var']}', bold: true, c: color),
+        ],
+      ),
+    );
+  }
+
+  // ────────────────────────── Layout móvil ──────────────────────────
 
   Widget _buildHeader(BuildContext context) {
     return Container(

@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
+import '../../widgets/web_components.dart';
+import '../../widgets/web_shell.dart';
 
 class MensajesScreen extends StatefulWidget {
   final String nombres;
@@ -138,6 +141,7 @@ class _MensajesScreenState extends State<MensajesScreen> {
   Widget build(BuildContext context) {
     final noLeidos = _mensajes.where((m) => !(m['leido'] as bool)).length;
 
+    if (kIsWeb) return _buildWebLayout(noLeidos);
     return Scaffold(
       backgroundColor: _bg,
       body: Column(
@@ -257,6 +261,253 @@ class _MensajesScreenState extends State<MensajesScreen> {
       ),
     );
   }
+
+  // ─────────────────────────── Layout web ───────────────────────────
+
+  /// Solo web: mensaje abierto en el panel de lectura.
+  dynamic _seleccionado;
+
+  Future<void> _seleccionarWeb(dynamic m) async {
+    setState(() => _seleccionado = m);
+    if (!(m['leido'] as bool)) {
+      await ApiService.marcarLeido(m['id']);
+      if (mounted) setState(() => m['leido'] = true);
+    }
+  }
+
+  Widget _buildWebLayout(int noLeidos) {
+    return WebShell(
+      nombres: widget.nombres,
+      activeRoute: 'mensajes',
+      title: 'Mensajes',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          WebPageHeader(
+            title: 'Mensajes',
+            subtitle: noLeidos > 0
+                ? '$noLeidos mensaje${noLeidos > 1 ? 's' : ''} sin leer'
+                : 'Todo leído',
+            actions: [
+              OutlinedButton.icon(
+                onPressed: _loading ? null : _cargar,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _purple,
+                  side: BorderSide(color: _purple.withOpacity(0.3)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 16,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Actualizar'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          if (_loading)
+            const WebStateMessage.loading()
+          else if (_mensajes.isEmpty)
+            const WebCard(
+              child: WebStateMessage(
+                icon: Icons.mark_email_read_outlined,
+                message: 'No tienes mensajes',
+              ),
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 380,
+                  child: WebCard(
+                    padding: EdgeInsets.zero,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Column(
+                        children: [
+                          for (final m in _mensajes) _buildItemWeb(m),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 20),
+                Expanded(child: _buildLecturaWeb()),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildItemWeb(dynamic m) {
+    final leido = m['leido'] as bool;
+    final activo = _seleccionado != null && m['id'] == _seleccionado['id'];
+    return Material(
+      color: activo
+          ? _purple.withOpacity(0.08)
+          : (leido ? Colors.white : const Color(0xFFFBF7FE)),
+      child: InkWell(
+        onTap: () => _seleccionarWeb(m),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(
+                color: activo ? _purple : Colors.transparent,
+                width: 3,
+              ),
+              bottom: BorderSide(color: Colors.grey.shade100),
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 5, right: 10),
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: leido ? Colors.transparent : _purple,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            m['titulo'] ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: leido
+                                  ? FontWeight.w500
+                                  : FontWeight.bold,
+                              fontSize: 13.5,
+                              color: const Color(0xFF2D1040),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          _formatFecha(m['fecha'] ?? ''),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey.shade500,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      m['contenido'] ?? '',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade600,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLecturaWeb() {
+    final m = _seleccionado;
+    if (m == null) {
+      return const WebCard(
+        child: WebStateMessage(
+          icon: Icons.drafts_outlined,
+          message: 'Selecciona un mensaje',
+          detail: 'Elige un mensaje de la lista para leerlo aquí.',
+        ),
+      );
+    }
+    return WebCard(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: _purple.withOpacity(0.12),
+                child: const Icon(
+                  Icons.notifications_rounded,
+                  color: _purple,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'RR.HH',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        color: kWebText,
+                      ),
+                    ),
+                    Text(
+                      'Recursos Humanos',
+                      style: TextStyle(fontSize: 12, color: Colors.black45),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                _formatFecha(m['fecha'] ?? ''),
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Text(
+            m['titulo'] ?? '',
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF2D1040),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Divider(height: 1),
+          const SizedBox(height: 16),
+          SelectableText(
+            m['contenido'] ?? '',
+            style: TextStyle(
+              fontSize: 15,
+              color: Colors.grey.shade800,
+              height: 1.7,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ────────────────────────── Layout móvil ──────────────────────────
 
   Widget _buildCard(dynamic m) {
     final leido = m['leido'] as bool;

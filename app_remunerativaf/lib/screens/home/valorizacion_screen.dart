@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../widgets/web_components.dart';
+import '../../widgets/web_shell.dart';
 
 class ValorizacionScreen extends StatefulWidget {
   final String nombres;
@@ -10,6 +13,10 @@ class ValorizacionScreen extends StatefulWidget {
 
 class _ValorizacionScreenState extends State<ValorizacionScreen> {
   final Map<String, bool> _expanded = {};
+
+  // Solo web: sub-factor seleccionado en la vista maestro-detalle.
+  int _selFactor = 0;
+  int _selSub = 0;
 
   static const List<Map<String, dynamic>> _factores = [
     {
@@ -305,6 +312,7 @@ class _ValorizacionScreenState extends State<ValorizacionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return _buildWebLayout();
     return Scaffold(
       backgroundColor: const Color(0xFFF4F0F8),
       body: Column(
@@ -343,6 +351,247 @@ class _ValorizacionScreenState extends State<ValorizacionScreen> {
       ),
     );
   }
+
+  // ─────────────────────────── Layout web ───────────────────────────
+
+  Widget _buildWebLayout() {
+    return WebShell(
+      nombres: widget.nombres,
+      activeRoute: 'valorizacion',
+      title: 'Valoración de Puestos',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const WebPageHeader(
+            title: 'Valoración de Puestos',
+            subtitle: 'Objetivos para la valorización de puestos: '
+                'selecciona un sub-factor para ver su descripción y grados.',
+          ),
+          const SizedBox(height: 20),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(width: 330, child: _buildIndiceWeb()),
+              const SizedBox(width: 20),
+              Expanded(child: _buildDetalleWeb()),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIndiceWeb() {
+    return WebCard(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var fi = 0; fi < _factores.length; fi++) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+              child: Row(
+                children: [
+                  Icon(
+                    _iconFactor(_factores[fi]['factor']),
+                    size: 16,
+                    color: _colorFactor(_factores[fi]['factor']),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _factores[fi]['factor'],
+                      style: TextStyle(
+                        fontSize: 11,
+                        letterSpacing: 0.5,
+                        fontWeight: FontWeight.bold,
+                        color: _colorFactor(_factores[fi]['factor']),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            for (
+              var si = 0;
+              si < (_factores[fi]['subfactores'] as List).length;
+              si++
+            )
+              _buildIndiceItemWeb(fi, si),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIndiceItemWeb(int fi, int si) {
+    final color = _colorFactor(_factores[fi]['factor']);
+    final activo = fi == _selFactor && si == _selSub;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      child: Material(
+        color: activo ? color.withOpacity(0.1) : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => setState(() {
+            _selFactor = fi;
+            _selSub = si;
+          }),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(
+                  color: activo ? color : Colors.transparent,
+                  width: 3,
+                ),
+              ),
+            ),
+            child: Text(
+              _factores[fi]['subfactores'][si]['nombre'],
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: activo ? FontWeight.bold : FontWeight.w500,
+                color: activo ? color : const Color(0xFF444444),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDetalleWeb() {
+    final factor = _factores[_selFactor];
+    final sf = factor['subfactores'][_selSub] as Map<String, dynamic>;
+    final color = _colorFactor(factor['factor']);
+    final niveles = sf['niveles'] as List;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [color, color.withOpacity(0.75)],
+            ),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    _iconFactor(factor['factor']),
+                    color: Colors.white70,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    factor['factor'],
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11,
+                      letterSpacing: 0.5,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                sf['nombre'],
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                sf['descripcion'],
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        WebCard(
+          title: 'Niveles y grados',
+          icon: Icons.stairs_rounded,
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+          child: Column(
+            children: [
+              for (var i = 0; i < niveles.length; i++)
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  decoration: BoxDecoration(
+                    border: i == niveles.length - 1
+                        ? null
+                        : Border(
+                            bottom: BorderSide(color: Colors.grey.shade100),
+                          ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: _colorNivel(i, color),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          '${5 - i}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      SizedBox(
+                        width: 70,
+                        child: Text(
+                          'Grado ${5 - i}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: color,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          niveles[i],
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: Color(0xFF333333),
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ────────────────────────── Layout móvil ──────────────────────────
 
   Widget _buildHeader(BuildContext context) {
     return Container(

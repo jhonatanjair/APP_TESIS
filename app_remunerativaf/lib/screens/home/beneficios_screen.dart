@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
+import '../../widgets/web_components.dart';
+import '../../widgets/web_shell.dart';
 
 class BeneficiosScreen extends StatefulWidget {
   final String nombres;
@@ -278,6 +281,7 @@ class _BeneficiosScreenState extends State<BeneficiosScreen> {
     final clasificacion = _perfil?['clasificacion'];
     final contrato = _perfil?['contrato'];
 
+    if (kIsWeb) return _buildWebLayout(clasificacion, contrato);
     return Scaffold(
       backgroundColor: const Color(0xFFF4F0F8),
       body: Column(
@@ -294,6 +298,164 @@ class _BeneficiosScreenState extends State<BeneficiosScreen> {
       ),
     );
   }
+
+  // ─────────────────────────── Layout web ───────────────────────────
+
+  Widget _buildWebLayout(dynamic clasificacion, dynamic contrato) {
+    return WebShell(
+      nombres: widget.nombres,
+      activeRoute: 'beneficios',
+      title: 'Beneficios USS',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          WebPageHeader(
+            title: 'Beneficios USS',
+            subtitle: 'Beneficios económicos y condiciones de cada uno.',
+            actions: [
+              if (!_loading && clasificacion != null) ...[
+                _chipWeb(
+                  Icons.badge_outlined,
+                  contrato?['cargo'] ?? 'Sin cargo',
+                  kWebPurple,
+                ),
+                _chipWeb(
+                  Icons.workspace_premium_outlined,
+                  '${clasificacion['categoria'] ?? ''} · ${clasificacion['nivel'] ?? ''}',
+                  const Color(0xFF4A9E1A),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 20),
+          if (_loading)
+            const WebStateMessage.loading()
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                // Dos columnas tipo "mosaico": las tarjetas tienen alturas
+                // distintas, así no quedan huecos como en una grilla fija.
+                final columnas = constraints.maxWidth >= 900 ? 2 : 1;
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (var c = 0; c < columnas; c++) ...[
+                      if (c > 0) const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            for (
+                              var i = c;
+                              i < _beneficios.length;
+                              i += columnas
+                            ) ...[
+                              _buildBeneficioCardWeb(_beneficios[i]),
+                              const SizedBox(height: 16),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _chipWeb(IconData icon, String texto, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withOpacity(0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: color),
+          const SizedBox(width: 6),
+          Text(
+            texto,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBeneficioCardWeb(Map<String, dynamic> b) {
+    final color = b['color'] as Color;
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          BoxShadow(
+            color: color.withOpacity(0.08),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              height: 4,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [color, color.withOpacity(0.5)],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: color.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Icon(b['icono'] as IconData, color: color, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      b['titulo'],
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        color: Color(0xFF2D1040),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Reutiliza el detalle del layout móvil (descripción, tabla, nota).
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 8, 6, 4),
+              child: _buildDetalleInline(b, color),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ────────────────────────── Layout móvil ──────────────────────────
 
   Widget _buildHeader(
     BuildContext context,

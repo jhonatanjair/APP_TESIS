@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
+import '../../widgets/web_components.dart';
+import '../../widgets/web_shell.dart';
 
 class MofScreen extends StatefulWidget {
   final String nombres;
@@ -107,6 +110,7 @@ class _MofScreenState extends State<MofScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return _buildWebLayout();
     return Scaffold(
       backgroundColor: const Color(0xFFF4F0F8),
       body: Column(
@@ -161,6 +165,336 @@ class _MofScreenState extends State<MofScreen>
       ),
     );
   }
+
+  // ─────────────────────────── Layout web ───────────────────────────
+
+  Widget _buildWebLayout() {
+    return WebShell(
+      nombres: widget.nombres,
+      activeRoute: 'mof',
+      title: 'Clasificación de Puestos (MOF)',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const WebPageHeader(
+            title: 'Clasificación de Puestos',
+            subtitle:
+                'Manual de Organización y Funciones: categoría, perfil y nivel de cada puesto.',
+          ),
+          const SizedBox(height: 20),
+          _buildResumenCategoriasWeb(),
+          const SizedBox(height: 16),
+          _buildFiltrosWeb(),
+          const SizedBox(height: 16),
+          WebCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                  child: Row(
+                    children: [
+                      const Text(
+                        'Puestos MOF',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: kWebText,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      _buildContadorResultados(),
+                    ],
+                  ),
+                ),
+                const WebTableHeader(
+                  columns: [
+                    ('Categoría', 3),
+                    ('Perfil', 3),
+                    ('Nivel', 1),
+                    ('Puesto', 5),
+                  ],
+                ),
+                if (_loading)
+                  const WebStateMessage.loading()
+                else if (_puestos.isEmpty)
+                  const WebStateMessage(
+                    icon: Icons.work_off_rounded,
+                    message: 'No se encontraron puestos',
+                    detail: 'Intenta cambiar los filtros de búsqueda',
+                  )
+                else
+                  FadeTransition(
+                    opacity: _fadeAnim,
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < _puestos.length; i++)
+                          _buildPuestoRowWeb(_puestos[i], i),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Tarjetas-resumen por categoría que además funcionan como filtro rápido.
+  Widget _buildResumenCategoriasWeb() {
+    if (_categorias.isEmpty) return const SizedBox.shrink();
+    return Row(
+      children: [
+        for (var i = 0; i < _categorias.length; i++) ...[
+          if (i > 0) const SizedBox(width: 12),
+          Expanded(child: _buildCategoriaTileWeb(_categorias[i].toString())),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildCategoriaTileWeb(String categoria) {
+    final color = _colorCategoria(categoria);
+    final activa = _categoriaSeleccionada == categoria;
+    return Material(
+      color: activa ? color.withOpacity(0.1) : Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () {
+          setState(
+            () => _categoriaSeleccionada = activa ? null : categoria,
+          );
+          _cargarPuestos();
+        },
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: activa ? color : Colors.grey.shade200,
+              width: activa ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(_iconCategoria(categoria), color: color, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _toOracion(categoria),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        color: kWebText,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      activa ? 'Filtro activo' : 'Ver puestos',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: activa ? color : Colors.black45,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFiltrosWeb() {
+    return WebCard(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 3,
+            child: TextField(
+              controller: _buscarController,
+              style: const TextStyle(fontSize: 13),
+              decoration: webInputDecoration(
+                hint: 'Buscar puesto...',
+                icon: Icons.search_rounded,
+              ),
+              onChanged: (_) => _cargarPuestos(),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 2,
+            child: _buildDropdown(
+              hint: 'Todas las categorías',
+              icon: Icons.category_rounded,
+              value: _categoriaSeleccionada,
+              items: _categorias
+                  .map(
+                    (c) => DropdownMenuItem(
+                      value: c.toString(),
+                      child: Text(
+                        c.toString(),
+                        style: const TextStyle(fontSize: 13),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (val) {
+                setState(() => _categoriaSeleccionada = val);
+                _cargarPuestos();
+              },
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 2,
+            child: _buildDropdown(
+              hint: 'Todos los niveles',
+              icon: Icons.bar_chart_rounded,
+              value: _nivelSeleccionado,
+              items: ['I', 'II', 'III', 'IV', 'V', 'VI']
+                  .map(
+                    (n) => DropdownMenuItem(
+                      value: n,
+                      child: Text(
+                        'Nivel $n',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (val) {
+                setState(() => _nivelSeleccionado = val);
+                _cargarPuestos();
+              },
+            ),
+          ),
+          const SizedBox(width: 12),
+          SizedBox(
+            height: 44,
+            child: OutlinedButton.icon(
+              onPressed: _limpiarFiltros,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.red.shade400,
+                side: BorderSide(color: Colors.red.shade100),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.clear_rounded, size: 16),
+              label: const Text('Limpiar'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPuestoRowWeb(dynamic p, int index) {
+    final color = _colorCategoria(p['categoria'] ?? '');
+    final icon = _iconCategoria(p['categoria'] ?? '');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      decoration: BoxDecoration(
+        color: index.isOdd ? const Color(0xFFFBF9FD) : Colors.white,
+        border: Border(bottom: BorderSide(color: Colors.grey.shade100)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 3,
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: color.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(icon, size: 16, color: color),
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    p['categoria'] ?? '',
+                    style: TextStyle(
+                      color: color,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            flex: 3,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Text(
+                _toOracion(p['perfil'] ?? ''),
+                style: const TextStyle(fontSize: 13, color: Color(0xFF555555)),
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 1,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: kWebPurple.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  p['nivel'] ?? '',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: kWebPurple,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 5,
+            child: Text(
+              _toOracion(p['puesto'] ?? ''),
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF2A2A2A),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ────────────────────────── Layout móvil ──────────────────────────
 
   Widget _buildHeader() {
     return Container(

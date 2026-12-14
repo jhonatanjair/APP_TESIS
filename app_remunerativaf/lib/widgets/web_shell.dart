@@ -13,6 +13,11 @@ import '../screens/home/beneficios_screen.dart';
 import '../screens/mensajes/enviar_mensaje_screen.dart';
 import '../screens/mensajes/mensajes_enviados_screen.dart';
 import '../screens/mensajes/mensajes_screen.dart';
+import '../screens/directorio/analisis_salarial_screen.dart';
+import '../screens/directorio/detalle_escala_screen.dart';
+import '../screens/trabajador/mi_puesto_salario_screen.dart';
+import '../screens/trabajador/valoracion_puestos_screen.dart';
+import '../screens/trabajador/historial_screen.dart';
 
 class _NavEntry {
   final String route;
@@ -22,7 +27,8 @@ class _NavEntry {
   const _NavEntry(this.route, this.label, this.icon, this.builder);
 }
 
-final List<_NavEntry> _navItems = [
+/// Menú del administrador (rol por defecto).
+final List<_NavEntry> _navItemsAdmin = [
   const _NavEntry('dashboard', 'Dashboard', Icons.dashboard_rounded, null),
   _NavEntry(
     'usuarios',
@@ -74,6 +80,93 @@ final List<_NavEntry> _navItems = [
   ),
 ];
 
+/// Menú del rol Directorio (DIR): mismos módulos que su dashboard móvil.
+final List<_NavEntry> _navItemsDirectorio = [
+  const _NavEntry('dashboard', 'Dashboard', Icons.dashboard_rounded, null),
+  _NavEntry(
+    'usuarios',
+    'Gestión Usuarios',
+    Icons.people_alt_rounded,
+    (n) => UsuariosScreen(nombres: n),
+  ),
+  _NavEntry(
+    'mof',
+    'Clasificación de Puestos',
+    Icons.account_tree_rounded,
+    (n) => MofScreen(nombres: n),
+  ),
+  _NavEntry(
+    'calibracion',
+    'Calibración de Factores',
+    Icons.tune_rounded,
+    (n) => CalibracionScreen(nombres: n),
+  ),
+  _NavEntry(
+    'valorizacion',
+    'Valoración',
+    Icons.calculate_rounded,
+    (n) => ValorizacionScreen(nombres: n),
+  ),
+  _NavEntry(
+    'analisis_salarial',
+    'Análisis Salarial',
+    Icons.manage_accounts_rounded,
+    (n) => AnalisisSalarialScreen(nombres: n),
+  ),
+  _NavEntry(
+    'escala',
+    'Visualización de Escalas',
+    Icons.bar_chart_rounded,
+    (n) => EscalaScreen(nombres: n),
+  ),
+  _NavEntry(
+    'detalle_escala',
+    'Detalle de Escalas',
+    Icons.table_chart_rounded,
+    (n) => DetalleEscalaScreen(nombres: n),
+  ),
+];
+
+/// Menú del rol Trabajador (TRAB).
+final List<_NavEntry> _navItemsTrabajador = [
+  const _NavEntry('dashboard', 'Inicio', Icons.dashboard_rounded, null),
+  _NavEntry(
+    'mi_puesto',
+    'Mi Puesto y Salario',
+    Icons.work_rounded,
+    (n) => MiPuestoSalarioScreen(nombres: n),
+  ),
+  _NavEntry(
+    'valoracion_puestos',
+    'Valoración de Puestos',
+    Icons.calculate_rounded,
+    (n) => ValoracionPuestosScreen(nombres: n),
+  ),
+  _NavEntry(
+    'historial',
+    'Mi Historial',
+    Icons.history_rounded,
+    (n) => HistorialScreen(nombres: n),
+  ),
+  _NavEntry(
+    'beneficios',
+    'Beneficios',
+    Icons.card_giftcard_rounded,
+    (n) => BeneficiosScreen(nombres: n, mostrarBotonAgregar: false),
+  ),
+];
+
+List<_NavEntry> _navItemsPara(String? rol) {
+  switch (rol) {
+    case 'DIR':
+      return _navItemsDirectorio;
+    case 'TRAB':
+      return _navItemsTrabajador;
+    default:
+      return _navItemsAdmin;
+  }
+}
+
 /// Shell de navegación persistente (sidebar + barra superior) para la
 /// versión web. Cada pantalla de nivel superior se envuelve en este widget
 /// para compartir la misma navegación.
@@ -105,10 +198,37 @@ class _WebShellState extends State<WebShell> {
   bool _sidebarExpanded = true;
   int _noLeidos = 0;
 
+  /// Rol del usuario en sesión; se guarda en memoria para que el menú no
+  /// "parpadee" al navegar entre pantallas.
+  static String? _rolCache;
+  static bool _rolCargado = false;
+  String? _rol = _rolCache;
+  bool _rolListo = _rolCargado;
+
   @override
   void initState() {
     super.initState();
     _cargarNoLeidos();
+    _cargarRol();
+  }
+
+  Future<void> _cargarRol() async {
+    final rol = await AuthService.getRol();
+    _rolCache = rol;
+    _rolCargado = true;
+    if (mounted) {
+      setState(() {
+        _rol = rol;
+        _rolListo = true;
+      });
+    }
+  }
+
+  List<_NavEntry> get _navItems {
+    // Mientras no se conoce el rol solo se muestra "Dashboard", para no
+    // enseñar opciones de administrador a otros roles.
+    if (!_rolListo) return _navItemsAdmin.take(1).toList();
+    return _navItemsPara(_rol);
   }
 
   Future<void> _cargarNoLeidos() async {
@@ -118,6 +238,8 @@ class _WebShellState extends State<WebShell> {
 
   Future<void> _logout() async {
     await AuthService.logout();
+    _rolCache = null;
+    _rolCargado = false;
     if (mounted) {
       Navigator.pushAndRemoveUntil(
         context,
