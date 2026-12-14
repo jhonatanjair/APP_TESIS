@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
+import '../../widgets/web_components.dart';
+import '../../widgets/web_shell.dart';
 
 class ValuacionScreen extends StatefulWidget {
   final Map<String, dynamic> usuario;
@@ -135,6 +138,7 @@ class _ValuacionScreenState extends State<ValuacionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return _buildWebLayout();
     return Scaffold(
       backgroundColor: const Color(0xFFF5F5F5),
       body: Column(
@@ -361,6 +365,286 @@ class _ValuacionScreenState extends State<ValuacionScreen> {
                 ),
         ],
       ),
+    );
+  }
+
+  // ─────────────────────────── Layout web ───────────────────────────
+
+  /// Puntaje máximo de cada sub-factor (tabla de Calibración de Factores).
+  static const Map<String, int> _maximos = {
+    'formacion_profesional': 100,
+    'investigacion': 50,
+    'experiencia': 100,
+    'excelencia_servicio': 50,
+    'capacidad_resolutiva': 50,
+    'emprendimiento': 50,
+    'innovacion': 50,
+    'competencia_digital': 50,
+    'mental': 50,
+    'emocional': 50,
+    'fisico': 50,
+    'cumplimiento_metas': 50,
+    'responsabilidades_financieras': 60,
+    'prestacion_servicios': 50,
+    'confidencialidad': 50,
+    'manejo_materiales': 40,
+    'manejo_personas': 50,
+    'riesgo_ambiental': 20,
+    'riesgo_psicologico': 30,
+  };
+
+  int _valor(String key) => (_valuacion?[key] ?? 0) as int;
+
+  Widget _buildWebLayout() {
+    final nombre = widget.usuario['nombres'] ?? '';
+    return WebShell(
+      nombres: widget.nombres,
+      activeRoute: 'usuarios',
+      title: 'Valuación del Puesto',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          WebPageHeader(
+            title: 'Valuación del Puesto',
+            subtitle: 'Puntaje por factor y sub-factor de $nombre.',
+            parents: [
+              (
+                'Gestión de Usuarios',
+                () => Navigator.of(context)
+                  ..pop()
+                  ..maybePop(),
+              ),
+              ('Detalle', () => Navigator.maybePop(context)),
+            ],
+          ),
+          const SizedBox(height: 20),
+          if (_loading)
+            const WebStateMessage.loading()
+          else if (_valuacion == null)
+            const WebCard(
+              child: WebStateMessage(
+                icon: Icons.assessment_outlined,
+                message: 'Sin valuación para este puesto',
+              ),
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 2, child: _buildTablaWeb()),
+                const SizedBox(width: 20),
+                Expanded(child: _buildResumenWeb()),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTablaWeb() {
+    final filas = <Widget>[];
+    String? factorAnterior;
+    for (final sf in _subfactores) {
+      final factor = sf['factor'] as String;
+      final color = _colorFactor(factor);
+      if (factor != factorAnterior) {
+        factorAnterior = factor;
+        filas.add(
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            color: color.withOpacity(0.08),
+            child: Text(
+              factor,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+                letterSpacing: 0.4,
+                color: color,
+              ),
+            ),
+          ),
+        );
+      }
+      final valor = _valor(sf['key']);
+      final max = _maximos[sf['key']] ?? 100;
+      filas.add(
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: Colors.grey.shade100)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 5,
+                child: Text(
+                  sf['label'],
+                  style: const TextStyle(fontSize: 13, color: Color(0xFF333333)),
+                ),
+              ),
+              Expanded(
+                flex: 4,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: max == 0 ? 0 : (valor / max).clamp(0.0, 1.0),
+                    minHeight: 8,
+                    backgroundColor: color.withOpacity(0.1),
+                    color: color,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 90,
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '$valor',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: color,
+                        ),
+                      ),
+                      TextSpan(
+                        text: ' / $max',
+                        style: const TextStyle(color: Colors.black38),
+                      ),
+                    ],
+                  ),
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return WebCard(
+      padding: EdgeInsets.zero,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Column(
+          children: [
+            const WebTableHeader(
+              columns: [('Sub-factor', 5), ('Avance', 4), ('Puntaje', 1)],
+            ),
+            ...filas,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildResumenWeb() {
+    final factores = <String, (int, int)>{};
+    for (final sf in _subfactores) {
+      final f = sf['factor'] as String;
+      final (v, m) = factores[f] ?? (0, 0);
+      factores[f] = (v + _valor(sf['key']), m + (_maximos[sf['key']] ?? 0));
+    }
+    return Column(
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [kWebPurpleDark, kWebPurple],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            children: [
+              const Text(
+                'Puntuación total',
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: 130,
+                height: 130,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CircularProgressIndicator(
+                      value: (_total / 1000).clamp(0.0, 1.0),
+                      strokeWidth: 10,
+                      backgroundColor: Colors.white.withOpacity(0.15),
+                      color: const Color(0xFF7DC242),
+                    ),
+                    Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '$_total',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 32,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const Text(
+                            'de 1000',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        WebCard(
+          title: 'Por factor',
+          icon: Icons.donut_small_rounded,
+          child: Column(
+            children: [
+              for (final e in factores.entries) ...[
+                Row(
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: _colorFactor(e.key),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        e.key,
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                    ),
+                    Text(
+                      '${e.value.$1} / ${e.value.$2}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: _colorFactor(e.key),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

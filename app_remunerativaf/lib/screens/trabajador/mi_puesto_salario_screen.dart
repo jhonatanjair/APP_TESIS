@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../services/api_service.dart';
+import '../../widgets/web_components.dart';
+import '../../widgets/web_shell.dart';
 
 class MiPuestoSalarioScreen extends StatefulWidget {
   final String nombres;
@@ -106,6 +109,7 @@ class _MiPuestoSalarioScreenState extends State<MiPuestoSalarioScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return _buildWebLayout();
     final clasificacion = _perfil?['clasificacion'];
     final contrato = _perfil?['contrato'];
     final puntos = _calcularPuntos();
@@ -272,6 +276,184 @@ class _MiPuestoSalarioScreenState extends State<MiPuestoSalarioScreen> {
     );
   }
 
+  // ─────────────────────────── Layout web ───────────────────────────
+
+  Widget _buildWebLayout() {
+    final clasificacion = _perfil?['clasificacion'];
+    final contrato = _perfil?['contrato'];
+    final puntos = _calcularPuntos();
+    final banda = _calcularBanda(puntos);
+    final salario = contrato?['remuneracion'] ?? '0.00';
+    final colorBanda = _colorBanda(banda);
+
+    Widget kpi(String label, String valor, IconData icon, Color color) =>
+        WebCard(
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: color, size: 22),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.black54,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      valor,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: color,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+
+    return WebShell(
+      nombres: widget.nombres,
+      activeRoute: 'mi_puesto',
+      title: 'Mi Puesto y Salario',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          WebPageHeader(
+            title: 'Mi Puesto y Salario',
+            subtitle: _loading ? null : (contrato?['cargo'] ?? 'Sin cargo'),
+          ),
+          const SizedBox(height: 20),
+          if (_loading)
+            const WebStateMessage.loading()
+          else ...[
+            Row(
+              children: [
+                Expanded(
+                  child: kpi(
+                    'Salario actual',
+                    'S/ $salario',
+                    Icons.payments_outlined,
+                    const Color(0xFF4A9E1A),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: kpi(
+                    'Puntos de valuación',
+                    '$puntos pts',
+                    Icons.star_outline_rounded,
+                    const Color(0xFF6B2D8B),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: kpi(
+                    'Nivel',
+                    '${clasificacion?['nivel'] ?? 'N/A'}',
+                    Icons.workspace_premium_outlined,
+                    const Color(0xFF4A1570),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: kpi(
+                    'Banda salarial',
+                    banda,
+                    Icons.military_tech_outlined,
+                    colorBanda,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _sectionCard(
+                    titulo: 'Posicionamiento en banda $banda',
+                    subtitulo: 'Tu salario (morado) frente a los rangos de la banda (verde)',
+                    child: SizedBox(
+                      height: 260,
+                      child: _buildBarChart(salario, banda),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 20),
+                Expanded(
+                  child: _sectionCard(
+                    titulo: 'Evolución salarial',
+                    subtitulo: 'Historial de tus remuneraciones',
+                    child: _historial.isEmpty
+                        ? const SizedBox(
+                            height: 260,
+                            child: Center(
+                              child: Text(
+                                'Sin datos disponibles',
+                                style: TextStyle(color: Colors.black45),
+                              ),
+                            ),
+                          )
+                        : SizedBox(height: 260, child: _buildLineChart()),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            _sectionCard(
+              titulo: 'Información del contrato',
+              subtitulo: '',
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _infoRow(
+                      Icons.business_outlined,
+                      'Departamento',
+                      contrato?['departamento'] ?? 'N/A',
+                    ),
+                  ),
+                  Expanded(
+                    child: _infoRow(
+                      Icons.description_outlined,
+                      'Tipo de contrato',
+                      contrato?['tipo_contrato'] ?? 'N/A',
+                    ),
+                  ),
+                  Expanded(
+                    child: _infoRow(
+                      Icons.calendar_today_outlined,
+                      'Fecha de ingreso',
+                      _formatearFecha(contrato?['fecha_ingreso'] ?? ''),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ────────────────────────── Layout móvil ──────────────────────────
+
   Widget _metricaCard(String label, String valor, IconData icono, Color color, Color bg) {
     return Container(
       padding: const EdgeInsets.all(12),
@@ -421,6 +603,7 @@ class _MiPuestoSalarioScreenState extends State<MiPuestoSalarioScreen> {
             sideTitles: SideTitles(
               showTitles: true,
               reservedSize: 36,
+              interval: 1, // una etiqueta por mes (evita meses repetidos)
               getTitlesWidget: (value, meta) {
                 final idx = value.toInt();
                 if (idx < 0 || idx >= labels.length) return const SizedBox();
@@ -432,7 +615,12 @@ class _MiPuestoSalarioScreenState extends State<MiPuestoSalarioScreen> {
             sideTitles: SideTitles(
               showTitles: true,
               reservedSize: 52,
-              getTitlesWidget: (value, meta) => Text('S/${value.toInt()}', style: const TextStyle(fontSize: 9, color: Colors.black38)),
+              getTitlesWidget: (value, meta) {
+                // Los extremos (mín./máx.) no son múltiplos del intervalo y
+                // se enciman con la etiqueta vecina.
+                if (value == meta.min || value == meta.max) return const SizedBox();
+                return Text('S/${value.toInt()}', style: const TextStyle(fontSize: 9, color: Colors.black38));
+              },
             ),
           ),
           topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),

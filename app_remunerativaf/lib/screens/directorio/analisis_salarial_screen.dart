@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../services/api_service.dart';
+import '../../widgets/web_components.dart';
+import '../../widgets/web_shell.dart';
 
 class AnalisisSalarialScreen extends StatefulWidget {
   final String nombres;
@@ -89,6 +92,7 @@ class _AnalisisSalarialScreenState extends State<AnalisisSalarialScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return _buildWebLayout();
     return Scaffold(
       backgroundColor: _bg,
       body: Column(
@@ -120,6 +124,60 @@ class _AnalisisSalarialScreenState extends State<AnalisisSalarialScreen> {
       ),
     );
   }
+
+  // ─────────────────────────── Layout web ───────────────────────────
+
+  Widget _buildWebLayout() {
+    return WebShell(
+      nombres: widget.nombres,
+      activeRoute: 'analisis_salarial',
+      title: 'Análisis Salarial',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const WebPageHeader(
+            title: 'Análisis Salarial',
+            subtitle: 'Costo de planilla, rangos por categoría, curva de '
+                'equidad y masa salarial.',
+          ),
+          const SizedBox(height: 20),
+          if (_loading)
+            const WebStateMessage.loading()
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final ancho = constraints.maxWidth >= 1000;
+                Widget par(Widget a, Widget b) => ancho
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: a),
+                          const SizedBox(width: 20),
+                          Expanded(child: b),
+                        ],
+                      )
+                    : Column(children: [a, const SizedBox(height: 20), b]);
+
+                return Column(
+                  children: [
+                    if (_rangos != null) ...[
+                      _buildCostCards(),
+                      const SizedBox(height: 20),
+                      par(_buildRangosCard(), _buildCurvaEquidadCard()),
+                    ] else
+                      _buildCurvaEquidadCard(),
+                    const SizedBox(height: 20),
+                    _buildMasaSalarialCard(),
+                  ],
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ────────────────────────── Layout móvil ──────────────────────────
 
   Widget _buildHeader() {
     return Container(

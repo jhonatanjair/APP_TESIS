@@ -1,7 +1,10 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/web_components.dart';
+import '../../widgets/web_shell.dart';
 import '../login/login_screen.dart';
 import '../perfil/perfil_screen.dart';
 import 'mi_puesto_salario_screen.dart';
@@ -100,6 +103,7 @@ class _TrabajadorScreenState extends State<TrabajadorScreen>
     final contrato = _perfil?['contrato'];
     final salario = contrato?['remuneracion'] ?? '0.00';
 
+    if (kIsWeb) return _buildWebLayout(clasificacion, contrato, salario);
     return Scaffold(
       backgroundColor: _bg,
       body: Column(
@@ -132,6 +136,240 @@ class _TrabajadorScreenState extends State<TrabajadorScreen>
       ),
     );
   }
+
+  // ─────────────────────────── Layout web ───────────────────────────
+
+  Widget _buildWebLayout(dynamic clasificacion, dynamic contrato, dynamic salario) {
+    return WebShell(
+      nombres: nombres,
+      activeRoute: 'dashboard',
+      title: 'Mi Portal',
+      body: _loading
+          ? const WebStateMessage.loading()
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '¡Hola, ${_formatearNombre(nombres)}!',
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: kWebText,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Tu portal remunerativo: puesto, salario, historial y beneficios.',
+                  style: TextStyle(fontSize: 13, color: Colors.black54),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: _buildPuestoCardWeb(clasificacion, contrato),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      flex: 2,
+                      child: _kpiWeb(
+                        'S/ $salario',
+                        'Mi salario mensual',
+                        Icons.payments_rounded,
+                        _purple,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      flex: 2,
+                      child: _kpiWeb(
+                        clasificacion?['nivel'] ?? 'N/A',
+                        'Mi nivel',
+                        Icons.workspace_premium_rounded,
+                        _greenDark,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 28),
+                const Text(
+                  'Mi portal remunerativo',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: kWebText,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    const spacing = 16.0;
+                    final columnas = constraints.maxWidth >= 900 ? 4 : 2;
+                    final ancho =
+                        (constraints.maxWidth - spacing * (columnas - 1)) /
+                        columnas;
+                    return Wrap(
+                      spacing: spacing,
+                      runSpacing: spacing,
+                      children: [
+                        for (final m in _modulos)
+                          SizedBox(width: ancho, child: _moduloCardWeb(m)),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildPuestoCardWeb(dynamic clasificacion, dynamic contrato) {
+    Widget chip(String texto, Color color) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        texto,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
+    return WebCard(
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: _purple.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.work_outline_rounded,
+              color: _purple,
+              size: 26,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Mi puesto',
+                  style: TextStyle(fontSize: 12, color: Colors.black45),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  contrato?['cargo'] ?? 'Sin cargo asignado',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                    color: kWebText,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    if ((clasificacion?['categoria'] ?? '') != '')
+                      chip(clasificacion['categoria'], _purple),
+                    if ((contrato?['tipo_contrato'] ?? '') != '')
+                      chip(contrato['tipo_contrato'], _greenDark),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _kpiWeb(String valor, String label, IconData icon, Color color) {
+    return WebCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: color, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: const TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            valor,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _moduloCardWeb(_ModuloData m) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: m.onTap,
+        child: Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.grey.shade200),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: m.color.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(m.icono, color: m.color, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  m.titulo.replaceAll('\n', ' '),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                    color: kWebText,
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 14,
+                color: Colors.grey.shade400,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ────────────────────────── Layout móvil ──────────────────────────
 
   Widget _buildHeader(
     dynamic clasificacion,
@@ -491,8 +729,7 @@ class _TrabajadorScreenState extends State<TrabajadorScreen>
     );
   }
 
-  Widget _buildGrid() {
-    final modulos = [
+  List<_ModuloData> get _modulos => [
       _ModuloData(
         titulo: 'Mi Puesto\ny Salario',
         icono: Icons.payments_outlined,
@@ -536,8 +773,10 @@ class _TrabajadorScreenState extends State<TrabajadorScreen>
           ),
         ),
       ),
-    ];
+  ];
 
+  Widget _buildGrid() {
+    final modulos = _modulos;
     final screenWidth = MediaQuery.of(context).size.width;
     final cardWidth = (screenWidth - 40 - 14) / 2;
     final cardHeight = cardWidth / 1.55;

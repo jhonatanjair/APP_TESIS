@@ -16,11 +16,16 @@ class WebPageHeader extends StatelessWidget {
   final String? subtitle;
   final List<Widget> actions;
 
+  /// Niveles intermedios de las migas de pan, entre "Inicio" y [title].
+  /// Si traen un callback se muestran como enlace (p. ej. volver al listado).
+  final List<(String, VoidCallback?)> parents;
+
   const WebPageHeader({
     super.key,
     required this.title,
     this.subtitle,
     this.actions = const [],
+    this.parents = const [],
   });
 
   @override
@@ -53,16 +58,25 @@ class WebPageHeader extends StatelessWidget {
                     'Inicio',
                     style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Text(
-                      '›',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey.shade400,
+                  for (final (label, onTap) in parents) ...[
+                    _separador(),
+                    InkWell(
+                      onTap: onTap,
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: onTap != null
+                              ? kWebPurple
+                              : Colors.grey.shade500,
+                          fontWeight: onTap != null
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                        ),
                       ),
                     ),
-                  ),
+                  ],
+                  _separador(),
                   Text(
                     title,
                     style: const TextStyle(
@@ -87,6 +101,11 @@ class WebPageHeader extends StatelessWidget {
       ],
     );
   }
+
+  Widget _separador() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: Text('›', style: TextStyle(fontSize: 12, color: Colors.grey.shade400)),
+  );
 }
 
 /// Tarjeta blanca con sombra suave, usada como contenedor de secciones.

@@ -1,8 +1,11 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../utils/responsive.dart';
+import '../../widgets/web_components.dart';
+import '../../widgets/web_shell.dart';
 import '../login/login_screen.dart';
 import '../home/usuarios_screen.dart';
 import '../mof/mof_screen.dart';
@@ -87,6 +90,7 @@ class _DirectorioScreenState extends State<DirectorioScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return _buildWebLayout();
     return Scaffold(
       backgroundColor: _bg,
       body: Column(
@@ -123,6 +127,188 @@ class _DirectorioScreenState extends State<DirectorioScreen>
       ),
     );
   }
+
+  // ─────────────────────────── Layout web ───────────────────────────
+
+  Widget _buildWebLayout() {
+    // Formato "APELLIDO APELLIDO NOMBRE": el nombre de pila es la 3.ª palabra.
+    final partes = nombres.trim().split(RegExp(r'\s+'));
+    final pila = partes.length >= 3 ? partes[2] : partes.first;
+    final firstName = pila.isEmpty
+        ? ''
+        : pila[0].toUpperCase() + pila.substring(1).toLowerCase();
+    return WebShell(
+      nombres: nombres,
+      activeRoute: 'dashboard',
+      title: 'Panel de Directorio',
+      body: _loading
+          ? const WebStateMessage.loading()
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '¡Hola, $firstName!',
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: kWebText,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Panel de Directorio: estructura remunerativa, escalas y análisis salarial.',
+                  style: TextStyle(fontSize: 13, color: Colors.black54),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildKpiWeb(
+                        '$totalUsuarios',
+                        'Usuarios registrados',
+                        Icons.people_alt_rounded,
+                        _purple,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: _buildKpiWeb(
+                        '$totalPuestos',
+                        'Puestos en el MOF',
+                        Icons.account_tree_rounded,
+                        _greenDark,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: _buildKpiWeb(
+                        '$_noLeidos',
+                        'Mensajes sin leer',
+                        Icons.mark_email_unread_rounded,
+                        const Color(0xFFE07B39),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 28),
+                const Text(
+                  'Accesos rápidos',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: kWebText,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _buildModulosWeb(_modulos),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildKpiWeb(String valor, String label, IconData icon, Color color) {
+    return WebCard(
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: color, size: 26),
+          ),
+          const SizedBox(width: 16),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                valor,
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                  height: 1.1,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                style: const TextStyle(fontSize: 13, color: Colors.black54),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildModulosWeb(List<_ModuloData> modulos) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const spacing = 16.0;
+        final columnas = constraints.maxWidth >= 900 ? 4 : 2;
+        final ancho =
+            (constraints.maxWidth - spacing * (columnas - 1)) / columnas;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final m in modulos)
+              SizedBox(width: ancho, child: _buildModuloCardWeb(m)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildModuloCardWeb(_ModuloData m) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: m.onTap,
+        child: Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.grey.shade200),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: m.color.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(m.icono, color: m.color, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  m.titulo.replaceAll('\n', ' '),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                    color: kWebText,
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 14,
+                color: Colors.grey.shade400,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ────────────────────────── Layout móvil ──────────────────────────
 
   Widget _buildHeader() {
     final firstName = nombres.split(' ').first;
@@ -391,8 +577,7 @@ class _DirectorioScreenState extends State<DirectorioScreen>
     );
   }
 
-  Widget _buildGrid() {
-    final modulos = [
+  List<_ModuloData> get _modulos => [
       _ModuloData(
         titulo: 'Gestión\nUsuario',
         icono: Icons.people_rounded,
@@ -464,8 +649,10 @@ class _DirectorioScreenState extends State<DirectorioScreen>
           ),
         ),
       ),
-    ];
+  ];
 
+  Widget _buildGrid() {
+    final modulos = _modulos;
     const spacing = 14.0;
 
     return LayoutBuilder(

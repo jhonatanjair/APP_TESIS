@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../home/valuacion_screen.dart';
 import '../../config/api_config.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/web_components.dart';
 import '../../widgets/web_shell.dart';
 
 class UsuarioDetalleScreen extends StatefulWidget {
@@ -263,7 +264,63 @@ class _UsuarioDetalleScreenState extends State<UsuarioDetalleScreen> {
     final c = widget.usuario['clasificacion'];
     final categoria = c?['categoria'] as String?;
     final catColor = _colorCategoria(categoria);
-    final nombre = widget.usuario['nombres'] ?? '';
+    final nombre = (widget.usuario['nombres'] ?? '') as String;
+
+    final infoPersonal = _buildInfoCardWeb(
+      title: 'Información Personal',
+      icon: Icons.person_outline_rounded,
+      iconColor: _purple,
+      rows: [
+        [
+          _InfoItem(Icons.badge_outlined, 'Nombre completo', nombre),
+          _InfoItem(
+            Icons.credit_card_outlined,
+            'DNI',
+            widget.usuario['dni'] ?? '—',
+          ),
+        ],
+        [
+          _InfoItem(
+            Icons.email_outlined,
+            'Email',
+            widget.usuario['email'] ?? 'Sin email',
+          ),
+          _InfoItem(
+            Icons.phone_outlined,
+            'Teléfono',
+            widget.usuario['telefono'] ?? 'Sin teléfono',
+          ),
+        ],
+        [
+          _InfoItem(
+            Icons.cake_outlined,
+            'Fecha de nacimiento',
+            _formatearFecha(widget.usuario['fecha_nac'] ?? ''),
+          ),
+          null,
+        ],
+      ],
+    );
+
+    final clasificacion = _buildInfoCardWeb(
+      title: 'Clasificación Jerárquica',
+      icon: Icons.account_tree_outlined,
+      iconColor: catColor,
+      rows: [
+        [
+          _InfoItem(
+            Icons.work_outline_rounded,
+            'Cargo',
+            widget.usuario['cargo'] ?? 'Sin cargo',
+          ),
+          _InfoItem(Icons.person_pin_outlined, 'Perfil', c?['perfil'] ?? 'N/A'),
+        ],
+        [
+          _InfoItem(Icons.category_outlined, 'Categoría', categoria ?? 'N/A'),
+          _InfoItem(Icons.layers_outlined, 'Nivel', c?['nivel'] ?? 'N/A'),
+        ],
+      ],
+    );
 
     return WebShell(
       nombres: widget.nombres,
@@ -272,117 +329,309 @@ class _UsuarioDetalleScreenState extends State<UsuarioDetalleScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Hola, $nombre',
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF1A1A2E),
-            ),
+          WebPageHeader(
+            title: 'Detalle de Usuario',
+            parents: [
+              ('Gestión de Usuarios', () => Navigator.maybePop(context)),
+            ],
+            actions: [
+              OutlinedButton.icon(
+                onPressed: () => Navigator.maybePop(context),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _purple,
+                  side: BorderSide(color: _purple.withOpacity(0.3)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 16,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                label: const Text('Volver al listado'),
+              ),
+              ElevatedButton.icon(
+                onPressed: _irAValuacion,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _green,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 16,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: const Icon(
+                  Icons.arrow_forward_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
+                label: const Text(
+                  'Continuar a Valuación',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          const Text(
-            'Consulta la información personal y clasificación jerárquica de este usuario.',
-            style: TextStyle(fontSize: 13, color: Colors.black54),
-          ),
+          const SizedBox(height: 20),
+          _buildPerfilHeroWeb(nombre, categoria, catColor, c),
           const SizedBox(height: 20),
           LayoutBuilder(
             builder: (context, constraints) {
-              final infoPersonal = _buildInfoCardWeb(
-                title: 'Información Personal',
-                icon: Icons.person_outline_rounded,
-                iconColor: _purple,
-                rows: [
-                  [
-                    _InfoItem(Icons.badge_outlined, 'Nombre', nombre),
-                    _InfoItem(
-                      Icons.phone_outlined,
-                      'Teléfono',
-                      widget.usuario['telefono'] ?? 'Sin teléfono',
-                    ),
-                  ],
-                  [
-                    _InfoItem(
-                      Icons.email_outlined,
-                      'Email',
-                      widget.usuario['email'] ?? 'Sin email',
-                    ),
-                    _InfoItem(
-                      Icons.cake_outlined,
-                      'Fecha nacimiento',
-                      _formatearFecha(widget.usuario['fecha_nac'] ?? ''),
-                    ),
-                  ],
-                  [
-                    _InfoItem(
-                      Icons.credit_card_outlined,
-                      'DNI',
-                      widget.usuario['dni'] ?? '—',
-                    ),
-                    null,
-                  ],
+              final lateral = Column(
+                children: [
+                  _buildRemuneracionWeb(),
+                  const SizedBox(height: 16),
+                  _buildResetCardWeb(),
                 ],
               );
-
-              final clasificacionJerarquica = _buildInfoCardWeb(
-                title: 'Clasificación Jerárquica',
-                icon: Icons.account_tree_outlined,
-                iconColor: catColor,
-                rows: [
-                  [
-                    _InfoItem(
-                      Icons.work_outline_rounded,
-                      'Cargo',
-                      widget.usuario['cargo'] ?? 'Sin cargo',
-                    ),
-                    _InfoItem(
-                      Icons.person_pin_outlined,
-                      'Perfil',
-                      c?['perfil'] ?? 'N/A',
-                    ),
-                  ],
-                  [
-                    _InfoItem(
-                      Icons.category_outlined,
-                      'Categoría',
-                      categoria ?? 'N/A',
-                    ),
-                    _InfoItem(
-                      Icons.layers_outlined,
-                      'Nivel',
-                      c?['nivel'] ?? 'N/A',
-                    ),
-                  ],
-                ],
-              );
-
-              // En ventanas angostas se apilan; si hay suficiente ancho
-              // quedan una al costado de la otra.
-              if (constraints.maxWidth < 640) {
+              if (constraints.maxWidth < 900) {
                 return Column(
                   children: [
                     infoPersonal,
                     const SizedBox(height: 16),
-                    clasificacionJerarquica,
+                    clasificacion,
+                    const SizedBox(height: 16),
+                    lateral,
                   ],
                 );
               }
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: infoPersonal),
-                  const SizedBox(width: 16),
-                  Expanded(child: clasificacionJerarquica),
+                  Expanded(
+                    flex: 2,
+                    child: Column(
+                      children: [
+                        infoPersonal,
+                        const SizedBox(height: 16),
+                        clasificacion,
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 20),
+                  Expanded(child: lateral),
                 ],
               );
             },
           ),
+        ],
+      ),
+    );
+  }
+
+  void _irAValuacion() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            ValuacionScreen(usuario: widget.usuario, nombres: widget.nombres),
+      ),
+    );
+  }
+
+  /// Cabecera tipo "perfil": avatar, nombre, cargo y etiquetas.
+  Widget _buildPerfilHeroWeb(
+    String nombre,
+    String? categoria,
+    Color catColor,
+    dynamic c,
+  ) {
+    final inicial = nombre.isNotEmpty ? nombre[0].toUpperCase() : '?';
+    Widget chip(IconData icon, String texto, Color color) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 5),
+          Text(
+            texto,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return WebCard(
+      padding: const EdgeInsets.all(24),
+      child: Row(
+        children: [
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [catColor, catColor.withOpacity(0.7)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              inicial,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 28,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          const SizedBox(width: 20),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  nombre,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: kWebText,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  widget.usuario['cargo'] ?? 'Sin cargo',
+                  style: const TextStyle(fontSize: 14, color: Colors.black54),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    if (categoria != null)
+                      chip(Icons.category_outlined, categoria, catColor),
+                    if (c?['nivel'] != null)
+                      chip(Icons.layers_outlined, 'Nivel ${c['nivel']}', _purple),
+                    chip(Icons.check_circle_outline_rounded, 'Activo', _green),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (widget.usuario['email'] != null)
+            Row(
+              children: [
+                const Icon(Icons.email_outlined, size: 16, color: Colors.black45),
+                const SizedBox(width: 6),
+                Text(
+                  widget.usuario['email'],
+                  style: const TextStyle(fontSize: 13, color: Colors.black54),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRemuneracionWeb() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [_purpleDark, _purple],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.payments_outlined,
+                  color: Colors.white,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                'Remuneración mensual',
+                style: TextStyle(
+                  color: Colors.white.withOpacity(0.8),
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 16),
-          _buildRemuneracion(),
+          Text(
+            'S/ ${widget.usuario['remuneracion'] ?? '0.00'}',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 30,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildResetCardWeb() {
+    return WebCard(
+      title: 'Gestión de Acceso',
+      icon: Icons.security_rounded,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Resetea la contraseña del usuario a su DNI. Si tiene email '
+            'registrado se le enviará un aviso.',
+            style: TextStyle(fontSize: 13, color: Colors.black54, height: 1.5),
+          ),
           const SizedBox(height: 16),
-          _buildResetCard(),
-          const SizedBox(height: 20),
-          _buildSiguienteButton(),
+          OutlinedButton.icon(
+            onPressed: _reseteando ? null : _confirmarReset,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.red.shade600,
+              side: BorderSide(color: Colors.red.shade200),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            icon: _reseteando
+                ? SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      color: Colors.red.shade600,
+                      strokeWidth: 2,
+                    ),
+                  )
+                : const Icon(Icons.lock_reset_rounded, size: 18),
+            label: Text(
+              _reseteando ? 'Reseteando…' : 'Resetear contraseña al DNI',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
         ],
       ),
     );

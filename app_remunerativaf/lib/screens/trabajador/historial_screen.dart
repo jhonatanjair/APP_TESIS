@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
+import '../../widgets/web_components.dart';
+import '../../widgets/web_shell.dart';
 
 class HistorialScreen extends StatefulWidget {
   final String nombres;
@@ -88,6 +91,7 @@ class _HistorialScreenState extends State<HistorialScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return _buildWebLayout();
     final clasificacion = _perfil?['clasificacion'];
     final contrato = _perfil?['contrato'];
 
@@ -580,6 +584,230 @@ class _HistorialScreenState extends State<HistorialScreen> {
     if (text.isEmpty) return text;
     return text[0].toUpperCase() + text.substring(1).toLowerCase();
   }
+
+  // ─────────────────────────── Layout web ───────────────────────────
+
+  double _rem(int i) =>
+      double.tryParse(_historial[i]['remuneracion']?.toString() ?? '0') ?? 0;
+
+  Widget _buildWebLayout() {
+    final contrato = _perfil?['contrato'];
+    final hay = _historial.isNotEmpty;
+    final inicial = hay ? _rem(0) : 0.0;
+    final actual = hay ? _rem(_historial.length - 1) : 0.0;
+    final crecimiento = inicial > 0 ? (actual - inicial) / inicial * 100 : 0.0;
+
+    Widget kpi(String label, String valor, IconData icon, Color color) =>
+        WebCard(
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: color, size: 22),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.black54,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      valor,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: color,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+
+    return WebShell(
+      nombres: widget.nombres,
+      activeRoute: 'historial',
+      title: 'Mi Historial',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          WebPageHeader(
+            title: 'Mi Historial Salarial',
+            subtitle: _loading ? null : (contrato?['cargo'] ?? 'Sin cargo'),
+          ),
+          const SizedBox(height: 20),
+          if (_loading)
+            const WebStateMessage.loading()
+          else if (!hay)
+            const WebCard(
+              child: WebStateMessage(
+                icon: Icons.history_rounded,
+                message: 'Sin historial disponible',
+              ),
+            )
+          else ...[
+            Row(
+              children: [
+                Expanded(
+                  child: kpi(
+                    'Salario inicial',
+                    'S/ ${inicial.toStringAsFixed(2)}',
+                    Icons.start_outlined,
+                    const Color(0xFF6B2D8B),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: kpi(
+                    'Salario actual',
+                    'S/ ${actual.toStringAsFixed(2)}',
+                    Icons.payments_outlined,
+                    const Color(0xFF4A9E1A),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: kpi(
+                    'Crecimiento total',
+                    '${crecimiento >= 0 ? '+' : ''}${crecimiento.toStringAsFixed(1)}%',
+                    Icons.trending_up_rounded,
+                    crecimiento >= 0
+                        ? const Color(0xFF4A9E1A)
+                        : Colors.red.shade400,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: kpi(
+                    'Registros',
+                    '${_historial.length} meses',
+                    Icons.history_outlined,
+                    const Color(0xFF4A1570),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            WebCard(
+              padding: EdgeInsets.zero,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Column(
+                  children: [
+                    const WebTableHeader(
+                      columns: [
+                        ('Período', 2),
+                        ('Cargo', 4),
+                        ('Remuneración', 2),
+                        ('Variación', 2),
+                      ],
+                    ),
+                    // Más reciente primero.
+                    for (var i = _historial.length - 1; i >= 0; i--)
+                      _filaHistorialWeb(i),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _filaHistorialWeb(int i) {
+    final item = _historial[i];
+    final subio = _subio(i);
+    final bajo = _bajo(i);
+    final variacion = _variacion(i);
+    final color = subio
+        ? const Color(0xFF4A9E1A)
+        : bajo
+        ? Colors.red.shade400
+        : Colors.black38;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+      decoration: BoxDecoration(
+        color: i == _historial.length - 1
+            ? const Color(0xFFFBF7FE)
+            : Colors.white,
+        border: Border(bottom: BorderSide(color: Colors.grey.shade100)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 2,
+            child: Text(
+              '${_capitalize(item['mes']?.toString() ?? '')} ${item['anio'] ?? ''}',
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: kWebText,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 4,
+            child: Text(
+              item['cargo'] ?? '',
+              style: const TextStyle(fontSize: 13, color: Colors.black54),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Text(
+              'S/ ${_rem(i).toStringAsFixed(2)}',
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF6B2D8B),
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Row(
+              children: [
+                Icon(
+                  subio
+                      ? Icons.arrow_upward_rounded
+                      : bajo
+                      ? Icons.arrow_downward_rounded
+                      : Icons.remove_rounded,
+                  size: 15,
+                  color: color,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  (subio || bajo) ? variacion : 'Sin cambio',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ────────────────────────── Layout móvil ──────────────────────────
 
   Widget _resumenCard(
     String label,

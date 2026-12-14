@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
+import '../../widgets/web_components.dart';
+import '../../widgets/web_shell.dart';
 
 class ValoracionPuestosScreen extends StatefulWidget {
   final String nombres;
@@ -229,6 +232,7 @@ class _ValoracionPuestosScreenState extends State<ValoracionPuestosScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return _buildWebLayout();
     final clasificacion = _perfil?['clasificacion'];
     final contrato = _perfil?['contrato'];
     final puntos = _calcularPuntos();
@@ -681,6 +685,266 @@ class _ValoracionPuestosScreenState extends State<ValoracionPuestosScreen> {
                     ),
                   ),
                 ),
+        ],
+      ),
+    );
+  }
+
+  // ─────────────────────────── Layout web ───────────────────────────
+
+  Widget _buildWebLayout() {
+    final clasificacion = _perfil?['clasificacion'];
+    final contrato = _perfil?['contrato'];
+    final puntos = _calcularPuntos();
+    final banda = _calcularBanda(puntos);
+    final colorBanda = _colorBanda(banda);
+    final grupos = _grupoInfo.keys.toList();
+
+    return WebShell(
+      nombres: widget.nombres,
+      activeRoute: 'valoracion_puestos',
+      title: 'Valoración de Puestos',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          WebPageHeader(
+            title: 'Valoración de mi Puesto',
+            subtitle: _loading ? null : (contrato?['cargo'] ?? 'Sin cargo'),
+          ),
+          const SizedBox(height: 20),
+          if (_loading)
+            const WebStateMessage.loading()
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 340,
+                  child: Column(
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(22),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF6B2D8B), Color(0xFF9B4DBB)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'Valoración total',
+                                    style: TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colorBanda,
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    banda,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '$puntos pts',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 36,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '${clasificacion?['categoria'] ?? 'N/A'} · '
+                              '${clasificacion?['perfil'] ?? ''} '
+                              '${clasificacion?['nivel'] ?? ''}',
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      WebCard(
+                        title: 'Resumen por factor',
+                        icon: Icons.donut_small_rounded,
+                        child: Column(
+                          children: [
+                            for (final g in grupos) _resumenGrupoWeb(g),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 20),
+                Expanded(
+                  child: _valuacion == null
+                      ? const WebCard(
+                          child: WebStateMessage(
+                            icon: Icons.assessment_outlined,
+                            message: 'Sin datos de valoración para este puesto',
+                          ),
+                        )
+                      : Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (var c = 0; c < 2; c++) ...[
+                              if (c > 0) const SizedBox(width: 16),
+                              Expanded(
+                                child: Column(
+                                  children: [
+                                    for (
+                                      var i = c;
+                                      i < grupos.length;
+                                      i += 2
+                                    ) ...[
+                                      _detalleGrupoWeb(grupos[i]),
+                                      const SizedBox(height: 16),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _resumenGrupoWeb(String grupo) {
+    final info = _grupoInfo[grupo]!;
+    final color = info['color'] as Color;
+    final pts = _puntosGrupo(grupo);
+    final max = _maxGrupo(grupo);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Icon(info['icono'] as IconData, color: color, size: 16),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  grupo,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: kWebText,
+                  ),
+                ),
+              ),
+              Text(
+                '$pts / $max',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: max > 0 ? pts / max : 0,
+              minHeight: 7,
+              backgroundColor: Colors.grey.shade100,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _detalleGrupoWeb(String grupo) {
+    final info = _grupoInfo[grupo]!;
+    final color = info['color'] as Color;
+    final items = _subfactores.where((sf) => sf['grupo'] == grupo);
+    return WebCard(
+      title: grupo,
+      icon: info['icono'] as IconData,
+      trailing: Text(
+        '${_puntosGrupo(grupo)} de ${_maxGrupo(grupo)} pts',
+        style: const TextStyle(fontSize: 12, color: Colors.black45),
+      ),
+      child: Column(
+        children: [
+          for (final sf in items)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          sf['label'],
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Colors.black87,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${((_valuacion![sf['key']] ?? 0) as num).toInt()}/${sf['max']}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: color,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(
+                      value: (sf['max'] as int) > 0
+                          ? ((_valuacion![sf['key']] ?? 0) as num) /
+                                (sf['max'] as int)
+                          : 0,
+                      minHeight: 7,
+                      backgroundColor: Colors.grey.shade100,
+                      color: color,
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );
